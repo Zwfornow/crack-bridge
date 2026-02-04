@@ -1,0 +1,5 @@
+path: crack500
+train: train/images
+val: val/images   # 如果你还没划 val，可以先这样
+names:
+  0: crack

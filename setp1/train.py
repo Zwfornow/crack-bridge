@@ -1,6 +1,3 @@
-import os
-os.environ["ULTRALYTICS_SETTINGS"] = "cpu"
-
 from ultralytics import YOLO
 
 if __name__ == "__main__":
@@ -10,5 +7,7 @@ if __name__ == "__main__":
         epochs=100,
         imgsz=640,
         batch=16,
-        device=0
+        device=0,
+        project='crack',
+        name='step1_yolo',
     )

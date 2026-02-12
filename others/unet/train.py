@@ -10,7 +10,7 @@ from tqdm import tqdm
 from config import CFG
 from dataset import CrackDataset
 from losses import crack_loss
-from metrics import precision, recall, dice, iou
+from metrics import precision, recall, dice, iou, boundary_iou
 from util import log_predictions_wandb
 
 device = "cuda" if torch.cuda.is_available() else "cpu"
@@ -105,7 +105,7 @@ def main():
 
         # -------- Validation --------
         model.eval()
-        val_p = val_r = val_d = val_i = 0.0
+        val_p = val_r = val_d = val_i = val_bi = 0.0
 
         with torch.no_grad():
             for step, (img, mask) in enumerate(val_loader):
@@ -120,6 +120,7 @@ def main():
                 val_r += recall(pred_bin, mask).item()
                 val_d += dice(pred_bin, mask).item()
                 val_i += iou(pred_bin, mask).item()
+                val_bi += boundary_iou(pred_bin, mask).item()
 
                 if (epoch + 1) % 10 == 0 and step == 0:
                     log_predictions_wandb(
@@ -134,6 +135,7 @@ def main():
         val_r /= len(val_loader)
         val_d /= len(val_loader)
         val_i /= len(val_loader)
+        val_bi /= len(val_loader)
 
         # -------- Log --------
         wandb.log({
@@ -143,6 +145,7 @@ def main():
             "val/recall": val_r,
             "val/dice": val_d,
             "val/iou": val_i,
+            "val/boundary_iou": val_bi
         })
 
         if val_d > best_dice:

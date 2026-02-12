@@ -1,14 +1,13 @@
-# losses.py
 import segmentation_models_pytorch as smp
+import torch.nn.functional as F
 
+dice_loss_fn = smp.losses.DiceLoss(mode="binary")  # 改名字
+bce_loss_fn = F.binary_cross_entropy_with_logits  # PyTorch 自带
 
+def crack_loss(pred, target, alpha=5.0):
+    weight = target * (alpha - 1.0) + 1.0
 
+    bce_loss = bce_loss_fn(pred, target, weight=weight)
+    dice_loss = dice_loss_fn(pred, target)
 
-def crack_loss(pred, target, alpha = 5):
-    # 给裂缝像素更大权重
-    weight = target * (alpha - 1.0) + 1.0  # 背景=1, 裂缝=alpha
-
-    dice = smp.losses.DiceLoss(mode="binary")
-    bce = smp.losses.SoftBCEWithLogitsLoss()
-
-    return 0.5 * bce(pred, target, weight= weight) + 0.5 * dice(pred, target)
+    return 0.5 * bce_loss + 0.5 * dice_loss

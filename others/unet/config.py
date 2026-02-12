@@ -6,7 +6,7 @@ class CFG:
     img_size = 512
     epochs = 100
     batch_size = 4
-    lr = 1e-4
+    lr = 1e-5
 
     encoder = "resnet34"
 

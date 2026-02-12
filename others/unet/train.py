@@ -121,7 +121,7 @@ def main():
                 val_d += dice(pred_bin, mask).item()
                 val_i += iou(pred_bin, mask).item()
 
-                if epoch == CFG.epochs - 1 and step == 0:
+                if (epoch + 1) % 10 == 0 and step == 0:
                     log_predictions_wandb(
                         img,
                         mask,

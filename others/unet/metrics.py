@@ -1,5 +1,6 @@
 # metrics.py
 import torch
+import torch.nn.functional as F
 
 def _binarize(pred, threshold=0.5):
     pred = torch.sigmoid(pred)
@@ -27,4 +28,23 @@ def iou(pred, target, eps=1e-7):
     pred = _binarize(pred)
     inter = (pred * target).sum()
     union = pred.sum() + target.sum() - inter
+    return (inter + eps) / (union + eps)
+
+
+def boundary_iou(pred, target, kernel_size=3, eps=1e-7):
+    """
+    只计算 mask 边界 IoU
+    """
+    pred = _binarize(pred)
+    target = _binarize(target)
+
+    # 边界提取：卷积求差
+    pad = kernel_size // 2
+    kernel = torch.ones((1, 1, kernel_size, kernel_size), device=pred.device)
+
+    pred_edge = ((F.conv2d(pred, kernel, padding=pad) < kernel.sum()) & (pred == 1)).float()
+    target_edge = ((F.conv2d(target, kernel, padding=pad) < kernel.sum()) & (target == 1)).float()
+
+    inter = (pred_edge * target_edge).sum()
+    union = pred_edge.sum() + target_edge.sum() - inter
     return (inter + eps) / (union + eps)

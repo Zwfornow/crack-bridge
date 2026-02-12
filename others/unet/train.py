@@ -11,7 +11,7 @@ from config import CFG
 from dataset import CrackDataset
 from losses import crack_loss
 from metrics import precision, recall, dice, iou
-from others.unet.test import log_predictions_wandb
+from .test import log_predictions_wandb
 
 device = "cuda" if torch.cuda.is_available() else "cpu"
 

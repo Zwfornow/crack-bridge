@@ -1,7 +1,7 @@
 from ultralytics import YOLO
 
 if __name__ == "__main__":
-    model = YOLO("yolo11.yaml")
+    model = YOLO("yolo11n.yaml")
     model.train(
         data="../datasets/crack500/crack500.yaml",
         epochs=100,

@@ -1,0 +1,156 @@
+# train.py
+import glob
+import torch
+import wandb
+import segmentation_models_pytorch as smp
+
+from torch.utils.data import DataLoader
+from tqdm import tqdm
+
+from config import CFG
+from dataset import CrackDataset
+from losses import crack_loss
+from metrics import precision, recall, dice, iou
+from others.unet.test import log_predictions_wandb
+
+device = "cuda" if torch.cuda.is_available() else "cpu"
+
+
+def main():
+    # ---------- WandB ----------
+    wandb.init(
+        project=CFG.project,
+        name=CFG.run_name,
+        config={
+            "img_size": CFG.img_size,
+            "epochs": CFG.epochs,
+            "batch_size": CFG.batch_size,
+            "lr": CFG.lr,
+            "encoder": CFG.encoder,
+            "in_channels": CFG.in_channels,
+            "num_classes": CFG.num_classes,
+        }
+    )
+
+    # ---------- Model ----------
+    model = smp.Unet(
+        encoder_name=CFG.encoder,          # e.g. "timm-resnet34"
+        in_channels=CFG.in_channels,        # 3
+        classes=CFG.num_classes,            # 1
+        activation=None                    # 配合 BCE / Dice
+    ).to(device)
+
+    optimizer = torch.optim.AdamW(
+        model.parameters(), lr=CFG.lr
+    )
+
+    # ---------- Data ----------
+    train_imgs = sorted(glob.glob(f"{CFG.train_img_dir}/*"))
+    train_masks = sorted(glob.glob(f"{CFG.train_mask_dir}/*"))
+    val_imgs = sorted(glob.glob(f"{CFG.val_img_dir}/*"))
+    val_masks = sorted(glob.glob(f"{CFG.val_mask_dir}/*"))
+
+    train_ds = CrackDataset(train_imgs, train_masks)
+    val_ds = CrackDataset(val_imgs, val_masks)
+
+    train_loader = DataLoader(
+        train_ds,
+        batch_size=CFG.batch_size,
+        shuffle=True,
+        num_workers=4,
+        pin_memory=True
+    )
+
+    val_loader = DataLoader(
+        val_ds,
+        batch_size=1,
+        shuffle=False
+    )
+
+    print("Train images:", len(train_imgs))
+    print("Train masks:", len(train_masks))
+    print("Train loader length:", len(train_loader))
+
+    best_dice = 0.0
+
+    # ===========================
+    #           Training
+    # ===========================
+    for epoch in range(CFG.epochs):
+
+        # -------- Train --------
+        model.train()
+        train_loss = 0.0
+
+        pbar = tqdm(train_loader, desc=f"Epoch [{epoch+1}/{CFG.epochs}]")
+
+        for img, mask in pbar:
+            img = img.to(device)
+            mask = mask.to(device)
+
+            pred = model(img)                 # logits
+            loss = crack_loss(pred, mask)
+
+            optimizer.zero_grad()
+            loss.backward()
+            optimizer.step()
+
+            train_loss += loss.item()
+            pbar.set_postfix(loss=f"{loss.item():.4f}")
+            wandb.log({
+                "train/batch_loss": loss.item(),
+            })
+
+        train_loss /= len(train_loader)
+
+        # -------- Validation --------
+        model.eval()
+        val_p = val_r = val_d = val_i = 0.0
+
+        with torch.no_grad():
+            for step, (img, mask) in enumerate(val_loader):
+                img = img.to(device)
+                mask = mask.to(device)
+
+                pred = model(img)
+                pred = torch.sigmoid(pred)    # ⭐ 非常关键
+                pred_bin = (pred > 0.5).float()
+
+                val_p += precision(pred_bin, mask).item()
+                val_r += recall(pred_bin, mask).item()
+                val_d += dice(pred_bin, mask).item()
+                val_i += iou(pred_bin, mask).item()
+
+                if epoch == CFG.epochs - 1 and step == 0:
+                    log_predictions_wandb(
+                        img,
+                        mask,
+                        pred,
+                        max_images=4,
+                        tag="val/final_predictions"
+                    )
+
+        val_p /= len(val_loader)
+        val_r /= len(val_loader)
+        val_d /= len(val_loader)
+        val_i /= len(val_loader)
+
+        # -------- Log --------
+        wandb.log({
+            "epoch": epoch,
+            "train/loss": train_loss,
+            "val/precision": val_p,
+            "val/recall": val_r,
+            "val/dice": val_d,
+            "val/iou": val_i,
+        })
+
+        if val_d > best_dice:
+            best_dice = val_d
+            torch.save(model.state_dict(), "best_unet.pth")
+
+    wandb.finish()
+
+
+if __name__ == "__main__":
+    main()

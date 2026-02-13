@@ -57,11 +57,6 @@ def main():
     WEIGHT_YOLO = os.path.join(current_dir, '../../combine/yolo/best.pt')  # 向上三级到 crack，再找 combine
     WEIGHT_UNET = os.path.normpath(WEIGHT_UNET)
     WEIGHT_YOLO = os.path.normpath(WEIGHT_YOLO)
-    fusion = FusionInfer(
-        unet_weight=WEIGHT_UNET,
-        yolo_weight=WEIGHT_YOLO,
-        device=device
-    )
     # ---------- Data ----------
     train_imgs = sorted(glob.glob(f"{CFG.train_img_dir}/*"))
     train_masks = sorted(glob.glob(f"{CFG.train_mask_dir}/*"))
@@ -168,9 +163,13 @@ def main():
             best_dice = val_d
             torch.save(model.state_dict(), "best_unet.pth")
             wandb.save("best_unet.pth")
-
+        # --------2step Fusion Validation --------
         val_p = val_r = val_d = val_i = val_bi = 0.0
-
+        fusion = FusionInfer(
+            unet_weight=WEIGHT_UNET,
+            yolo_weight=WEIGHT_YOLO,
+            device=device
+        )
         with torch.no_grad():
             for step, (img, mask) in enumerate(val_loader):
                 img = img.to(device)

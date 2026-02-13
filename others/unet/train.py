@@ -2,22 +2,19 @@
 import glob
 import os
 import sys
+import os
+
+current_dir = os.path.dirname(os.path.abspath(__file__))
+# 获取项目根目录（根据你的路径结构调整，这里假设 combine 文件夹在项目根目录）
+project_root = os.path.abspath(os.path.join(current_dir, '../../'))
+# 将项目根目录添加到 Python 搜索路径
+sys.path.append(project_root)
 
 import torch
 import wandb
 import segmentation_models_pytorch as smp
-
-
 from torch.utils.data import DataLoader
 from tqdm import tqdm
-
-curr_dir = os.path.dirname(os.path.abspath(__file__))
-# 项目根目录假设是 crack/
-project_root = os.path.abspath(os.path.join(curr_dir, "../../.."))
-if project_root not in sys.path:
-    sys.path.insert(0, project_root)
-
-
 from combine.fusion_infer import FusionInfer
 from config import CFG
 from dataset import CrackDataset

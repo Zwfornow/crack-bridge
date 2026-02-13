@@ -53,8 +53,10 @@ def main():
         model.parameters(), lr=CFG.lr
     )
 
-    WEIGHT_UNET = './best_unet.pth'
-    WEIGHT_YOLO = '../../../combine/yolo/best.pt'
+    WEIGHT_UNET = os.path.join(current_dir, '../../others/unet/best_unet.pth')  # 向上两级到 others，再找 unet
+    WEIGHT_YOLO = os.path.join(current_dir, '../../combine/yolo/best.pt')  # 向上三级到 crack，再找 combine
+    WEIGHT_UNET = os.path.normpath(WEIGHT_UNET)
+    WEIGHT_YOLO = os.path.normpath(WEIGHT_YOLO)
     fusion = FusionInfer(
         unet_weight=WEIGHT_UNET,
         yolo_weight=WEIGHT_YOLO,

@@ -1,13 +1,22 @@
 # train.py
 import glob
 import os
+import sys
 
 import torch
 import wandb
 import segmentation_models_pytorch as smp
 
+
 from torch.utils.data import DataLoader
 from tqdm import tqdm
+
+curr_dir = os.path.dirname(os.path.abspath(__file__))
+# 项目根目录假设是 crack/
+project_root = os.path.abspath(os.path.join(curr_dir, "../../.."))
+if project_root not in sys.path:
+    sys.path.insert(0, project_root)
+
 
 from combine.fusion_infer import FusionInfer
 from config import CFG

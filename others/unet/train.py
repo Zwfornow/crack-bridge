@@ -1,5 +1,7 @@
 # train.py
 import glob
+import os
+
 import torch
 import wandb
 import segmentation_models_pytorch as smp
@@ -7,11 +9,12 @@ import segmentation_models_pytorch as smp
 from torch.utils.data import DataLoader
 from tqdm import tqdm
 
+from combine.fusion_infer import FusionInfer
 from config import CFG
 from dataset import CrackDataset
 from losses import crack_loss
 from metrics import precision, recall, dice, iou, boundary_iou
-from util import log_predictions_wandb
+from util import log_sprite_wandb
 
 device = "cuda" if torch.cuda.is_available() else "cpu"
 
@@ -44,6 +47,13 @@ def main():
         model.parameters(), lr=CFG.lr
     )
 
+    WEIGHT_UNET = './best_unet.pth'
+    WEIGHT_YOLO = '../../../combine/yolo/best.pt'
+    fusion = FusionInfer(
+        unet_weight=WEIGHT_UNET,
+        yolo_weight=WEIGHT_YOLO,
+        device=device
+    )
     # ---------- Data ----------
     train_imgs = sorted(glob.glob(f"{CFG.train_img_dir}/*"))
     train_masks = sorted(glob.glob(f"{CFG.train_mask_dir}/*"))
@@ -123,14 +133,13 @@ def main():
                 val_bi += boundary_iou(pred_bin, mask).item()
 
                 if (epoch + 1) % 10 == 0 and step == 0:
-                    log_predictions_wandb(
-                        img,
-                        mask,
-                        pred,
+                    log_sprite_wandb(
+                        img=img,
+                        mask=mask,
+                        pred=pred,
                         max_images=4,
-                        tag="val/final_predictions"
+                        tag=f"val/sprite_epoch_{epoch + 1}"
                     )
-
         val_p /= len(val_loader)
         val_r /= len(val_loader)
         val_d /= len(val_loader)
@@ -139,7 +148,6 @@ def main():
 
         # -------- Log --------
         wandb.log({
-            "epoch": epoch,
             "train/loss": train_loss,
             "val/precision": val_p,
             "val/recall": val_r,
@@ -151,6 +159,37 @@ def main():
         if val_d > best_dice:
             best_dice = val_d
             torch.save(model.state_dict(), "best_unet.pth")
+            wandb.save("best_unet.pth")
+
+        val_p = val_r = val_d = val_i = val_bi = 0.0
+
+        with torch.no_grad():
+            for step, (img, mask) in enumerate(val_loader):
+                img = img.to(device)
+                mask = mask.to(device)
+
+                full_mask, yolo_preds, roi_masks = fusion.predict(img)
+
+                val_p += precision(full_mask, mask).item()
+                val_r += recall(full_mask, mask).item()
+                val_d += dice(full_mask, mask).item()
+                val_i += iou(full_mask, mask).item()
+                val_bi += boundary_iou(full_mask, mask).item()
+
+        val_p /= len(val_loader)
+        val_r /= len(val_loader)
+        val_d /= len(val_loader)
+        val_i /= len(val_loader)
+        val_bi /= len(val_loader)
+
+        # -------- Log --------
+        wandb.log({
+            "fusion/precision": val_p,
+            "fusion/recall": val_r,
+            "fusion/dice": val_d,
+            "fusion/iou": val_i,
+            "fusion/boundary_iou": val_bi
+        })
 
     wandb.finish()
 

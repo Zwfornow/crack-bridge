@@ -1,16 +1,43 @@
 import numpy as np
 import wandb
 import torch
-import torchvision
+import cv2
 
-def log_predictions_wandb(img, mask, pred, max_images=4, tag="media/predictions"):
+def create_panel(img, gt, pred):
+    """
+    img:  [3,H,W] tensor 0~1
+    gt:   [1,H,W] tensor 0/1
+    pred: [1,H,W] tensor 0/1
+    return: numpy H*2, W*2, 3
+    """
+
+    img = img.permute(1, 2, 0).numpy()
+    img = (img * 255).astype(np.uint8)
+
+    gt = gt.squeeze().numpy().astype(np.uint8) * 255
+    pred = pred.squeeze().numpy().astype(np.uint8) * 255
+
+    gt = cv2.cvtColor(gt, cv2.COLOR_GRAY2RGB)
+    pred = cv2.cvtColor(pred, cv2.COLOR_GRAY2RGB)
+
+    # overlay
+    overlay = img.copy()
+    overlay[pred[:, :, 0] > 127] = [255, 0, 0]
+    overlay = cv2.addWeighted(img, 0.7, overlay, 0.3, 0)
+
+    top = np.concatenate([img, gt], axis=1)
+    bottom = np.concatenate([pred, overlay], axis=1)
+    panel = np.concatenate([top, bottom], axis=0)
+
+    return panel
+
+
+def log_sprite_wandb(img, mask, pred, max_images=4, tag="media/sprite"):
     """
     img:   [B, C, H, W]
     mask:  [B, 1, H, W]
     pred:  [B, 1, H, W]
     """
-
-    images = []
 
     img = img[:max_images].detach().cpu()
     mask = mask[:max_images].detach().cpu()
@@ -19,31 +46,21 @@ def log_predictions_wandb(img, mask, pred, max_images=4, tag="media/predictions"
     pred = torch.sigmoid(pred)
     pred = (pred > 0.5).float()
 
+    panels = []
+
     for i in range(img.shape[0]):
         img_vis = img[i]
-        mask_vis = mask[i]
-        pred_vis = pred[i]
 
-        # 单通道 → 3 通道
         if img_vis.shape[0] == 1:
             img_vis = img_vis.repeat(3, 1, 1)
 
-        images.append(
-            wandb.Image(
-                img_vis,
-                masks={
-                    "ground_truth": {
-                        "mask_data": mask_vis.squeeze(0).numpy(),
-                        "class_labels": {1: "crack"}
-                    },
-                    "prediction": {
-                        "mask_data": pred_vis.squeeze(0).numpy(),
-                        "class_labels": {1: "crack"}
-                    }
-                }
-            )
-        )
+        panel = create_panel(img_vis, mask[i], pred[i])
+        panels.append(panel)
 
-    # ⭐ 只有真的有图片才 log
-    if len(images) > 0:
-        wandb.log({tag: images})
+    if len(panels) == 0:
+        return
+
+    # ⭐ 横向拼接成精灵图
+    sprite = np.concatenate(panels, axis=1)
+
+    wandb.log({tag: wandb.Image(sprite)})

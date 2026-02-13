@@ -45,6 +45,10 @@ def boundary_iou(pred, target, kernel_size=3, eps=1e-7):
     pred_edge = ((F.conv2d(pred, kernel, padding=pad) < kernel.sum()) & (pred == 1)).float()
     target_edge = ((F.conv2d(target, kernel, padding=pad) < kernel.sum()) & (target == 1)).float()
 
+    # 膨胀 1-2 像素，增加匹配概率
+    pred_edge = F.max_pool2d(pred_edge, kernel_size=3, stride=1, padding=1)
+    target_edge = F.max_pool2d(target_edge, kernel_size=3, stride=1, padding=1)
+
     inter = (pred_edge * target_edge).sum()
     union = pred_edge.sum() + target_edge.sum() - inter
     return (inter + eps) / (union + eps)

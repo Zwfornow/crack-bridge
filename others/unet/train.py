@@ -4,14 +4,13 @@ import os
 import sys
 import os
 
-from others.unet.model import DualUNet
-
 current_dir = os.path.dirname(os.path.abspath(__file__))
 # 获取项目根目录（根据你的路径结构调整，这里假设 combine 文件夹在项目根目录）
 project_root = os.path.abspath(os.path.join(current_dir, '../../'))
 # 将项目根目录添加到 Python 搜索路径
 sys.path.append(project_root)
 
+from others.unet.model import DualUNet
 import torch
 import wandb
 from torch.utils.data import DataLoader

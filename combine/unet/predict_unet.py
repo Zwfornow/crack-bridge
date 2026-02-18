@@ -84,6 +84,7 @@ class UNetInfer:
         # forward
         global_out, roi_out = self.model(img, roi_img_tensor)
 
+
         # 概率
         prob_global = torch.sigmoid(global_out)
         mask_global = (prob_global > 0.5).float()
@@ -94,6 +95,7 @@ class UNetInfer:
             # ROI 预测可能需要 resize 回原 ROI 大小
             mask_roi = (torch.sigmoid(roi_out) > 0.5).float()
             prob_roi = torch.sigmoid(roi_out)
+
 
         if return_prob:
             return mask_global, mask_roi, prob_global, prob_roi

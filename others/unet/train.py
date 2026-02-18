@@ -175,7 +175,7 @@ def main():
                 device=device
             )
             with torch.no_grad():
-                for step, (img, mask) in enumerate(val_loader):
+                for step, (img, mask, roi_img, roi_mask) in enumerate(val_loader):
                     img = img.to(device)
                     mask = mask.to(device)
 

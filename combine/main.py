@@ -5,6 +5,7 @@ from tqdm import tqdm
 
 from combine.fusion_infer import FusionInfer
 from combine.utils import visualize_fusion
+from others.unet.config import CFG
 from others.unet.dataset import CrackDataset
 from others.unet.metrics import precision, recall, dice, boundary_iou, iou
 
@@ -29,7 +30,7 @@ fusion = FusionInfer(
 val_imgs = sorted(glob.glob(f"{VAL_IMG_DIR}/*"))
 val_masks = sorted(glob.glob(f"{VAL_MASK_DIR}/*"))
 
-val_ds = CrackDataset(val_imgs, val_masks)
+val_ds = CrackDataset(val_imgs, val_masks, CFG.train_yolo_labels_dir)
 val_loader = DataLoader(val_ds, batch_size=1, shuffle=False)
 
 # --------------------------- 两阶段融合推理 ---------------------------
@@ -46,9 +47,9 @@ val_i = 0.0
 val_bi = 0.0
 
 pbar = tqdm(val_loader, desc="Validation")
-for img_tensor, mask_tensor in pbar:
-    img_tensor = img_tensor.to(device)
-    mask_tensor = mask_tensor.to(device)
+for step, (img, mask, roi_img, roi_mask) in enumerate(val_loader):
+    img_tensor = img.to(device)
+    mask_tensor = mask.to(device)
 
     full_masks, all_yolo_preds, all_roi_masks = fusion.predict(img_tensor)
 

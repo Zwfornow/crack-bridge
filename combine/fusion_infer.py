@@ -117,7 +117,7 @@ class FusionInfer:
                         continue
 
                     # DualUNet ROI 输出
-                    _, _, _, prob_roi = self.unet_infer.predict(roi, return_prob=True)
+                    _, _, _, prob_roi = self.unet_infer.predict(img.unsqueeze(0),roi, return_prob=True)
                     prob_roi = prob_roi.squeeze(0).squeeze(0)
 
                     # 放回全图

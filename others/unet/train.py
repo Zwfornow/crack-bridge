@@ -155,7 +155,7 @@ def main():
             torch.save(model.state_dict(), "best_unet.pth")
             wandb.save("best_unet.pth")
         # --------2step Fusion Validation --------
-        if (epoch + 1) % 10 == 0:
+        if epoch % 10 == 0:
             print("start 2 step validation ...")
             val_p = val_r = val_d = val_i = val_bi = 0.0
             fusion = FusionInfer(

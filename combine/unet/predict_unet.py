@@ -53,7 +53,14 @@ class UNetInfer:
         return mask
 
     @torch.no_grad()
-    def predict(self, img):
+    def predict(self, img, return_prob=False):
+        """
+        img: [B,C,H,W] tensor
+        return_prob: 是否返回概率图
+        返回:
+            mask: [B,1,H,W] float (0/1)
+            prob: [B,1,H,W] float (0~1) 仅当 return_prob=True 时返回
+        """
         self.model.eval()
         x = img.to(self.device).float()
 
@@ -61,12 +68,17 @@ class UNetInfer:
         if x.max() > 1.0:
             x = x / 255.0
 
-        # 标准化
+        # 标准化（注意 mean/std 要是 tensor 且在 device 上）
         if self.mean is not None and self.std is not None:
-            x = (x - self.mean) / self.std
+            mean = torch.tensor(self.mean, device=self.device).view(1, -1, 1, 1)
+            std = torch.tensor(self.std, device=self.device).view(1, -1, 1, 1)
+            x = (x - mean) / std
 
-        pred = self.model(x)  # [B,1,H,W]
-        pred = torch.sigmoid(pred)
-        mask = (pred > 0.5).float()  # 二值化
+        logits = self.model(x)  # [B,1,H,W]
+        prob = torch.sigmoid(logits)  # 概率图
+        mask = (prob > 0.5).float()  # 二值图
 
-        return mask
+        if return_prob:
+            return mask, prob
+        else:
+            return mask

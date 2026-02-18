@@ -53,32 +53,49 @@ class UNetInfer:
         return mask
 
     @torch.no_grad()
-    def predict(self, img, return_prob=False):
+    def predict(self, img, roi_img=None, return_prob=False):
         """
-        img: [B,C,H,W] tensor
+        img: [B,C,H,W] 全图
+        roi_img: [B,C,h,w] ROI 图，可选
         return_prob: 是否返回概率图
         返回:
-            mask: [B,1,H,W] float (0/1)
-            prob: [B,1,H,W] float (0~1) 仅当 return_prob=True 时返回
+            mask_global, mask_roi 或 mask_global, mask_roi, prob_global, prob_roi
         """
         self.model.eval()
-        x = img.to(self.device).float()
+        img = img.to(self.device).float()
+        roi_img_tensor = None
+        if roi_img is not None:
+            roi_img_tensor = roi_img.to(self.device).float()
 
-        # 如果输入值是 0~255，则归一化到 [0,1]
-        if x.max() > 1.0:
-            x = x / 255.0
+        # 归一化
+        if img.max() > 1.0:
+            img = img / 255.0
+        if roi_img_tensor is not None and roi_img_tensor.max() > 1.0:
+            roi_img_tensor = roi_img_tensor / 255.0
 
-        # 标准化（注意 mean/std 要是 tensor 且在 device 上）
+        # 标准化
         if self.mean is not None and self.std is not None:
             mean = torch.tensor(self.mean, device=self.device).view(1, -1, 1, 1)
             std = torch.tensor(self.std, device=self.device).view(1, -1, 1, 1)
-            x = (x - mean) / std
+            img = (img - mean) / std
+            if roi_img_tensor is not None:
+                roi_img_tensor = (roi_img_tensor - mean) / std
 
-        logits = self.model(x)  # [B,1,H,W]
-        prob = torch.sigmoid(logits)  # 概率图
-        mask = (prob > 0.5).float()  # 二值图
+        # forward
+        global_out, roi_out = self.model(img, roi_img_tensor)
+
+        # 概率
+        prob_global = torch.sigmoid(global_out)
+        mask_global = (prob_global > 0.5).float()
+
+        prob_roi = None
+        mask_roi = None
+        if roi_out is not None:
+            # ROI 预测可能需要 resize 回原 ROI 大小
+            mask_roi = (torch.sigmoid(roi_out) > 0.5).float()
+            prob_roi = torch.sigmoid(roi_out)
 
         if return_prob:
-            return mask, prob
+            return mask_global, mask_roi, prob_global, prob_roi
         else:
-            return mask
+            return mask_global, mask_roi

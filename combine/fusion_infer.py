@@ -6,6 +6,7 @@ import segmentation_models_pytorch as smp
 from combine.unet.predict_unet import UNetInfer
 from combine.yolo.predict_yolo import YOLOInfer
 from others.unet.config import CFG
+from others.unet.model import DualUNet
 
 
 class FusionInfer:
@@ -25,12 +26,7 @@ class FusionInfer:
         self.min_area = min_area
 
         # ===== UNet =====
-        self.unet_model = smp.Unet(
-            encoder_name=CFG.encoder,
-            in_channels=CFG.in_channels,
-            classes=CFG.num_classes,
-            activation=None
-        ).to(device)
+        self.unet_model = DualUNet().to(device)
 
         self.unet_model.load_state_dict(
             torch.load(unet_weight, map_location=device)
@@ -65,9 +61,10 @@ class FusionInfer:
 
         return filtered
 
-    # =========================
-    # 主预测
-    # =========================
+        # ------------------------
+        # 主预测
+        # ------------------------
+
     @torch.no_grad()
     def predict(self, img_tensor):
         """
@@ -86,34 +83,32 @@ class FusionInfer:
         for b in range(B):
             img = img_tensor[b]  # [C,H,W]
 
-            # ===== 1️⃣ 全图 UNet 概率 =====
-            _, prob_global = self.unet_infer.predict(
-                img.unsqueeze(0), return_prob=True
-            )  # [1,1,H,W]
-            prob_global = prob_global.squeeze(0).squeeze(0)  # [H,W]
-
-            # ===== 2️⃣ YOLO =====
+            # ===== 1️⃣ YOLO =====
             yolo_input = img.unsqueeze(0)
             yolo_preds = self.yolo_infer.predict(yolo_input)
             all_yolo_preds.append(yolo_preds)
 
-            # ROI 概率图（初始化为0）
-            prob_roi_full = torch.zeros((H, W), device=self.device)
-
-            roi_masks = []
-
-            # ===== 3️⃣ YOLO 空检测 → 直接用全图 =====
+            # ===== 2️⃣ ROI & 全图 UNet =====
             if len(yolo_preds) == 0:
+                # 没有 ROI，全图预测
+                mask_global, mask_roi, prob_global, prob_roi = self.unet_infer.predict(
+                    img.unsqueeze(0), return_prob=True
+                )
+                prob_global = prob_global.squeeze(0).squeeze(0)
+                prob_roi_full = torch.zeros((H, W), device=self.device)
                 final_prob = prob_global
+                roi_masks = []
             else:
+                # 有 ROI，需要预测 ROI 并放回全图
+                prob_roi_full = torch.zeros((H, W), device=self.device)
+                roi_masks = []
+
                 for i, box in enumerate(yolo_preds):
                     xyxy = torch.tensor(
                         box['xyxy'], device=self.device, dtype=torch.long
                     )
-
                     x1, y1 = max(0, xyxy[0].item()), max(0, xyxy[1].item())
                     x2, y2 = min(W, xyxy[2].item()), min(H, xyxy[3].item())
-
                     if x2 <= x1 or y2 <= y1:
                         continue
 
@@ -121,14 +116,11 @@ class FusionInfer:
                     if roi.numel() == 0:
                         continue
 
-                    # ===== ROI UNet 概率 =====
-                    _, prob_roi = self.unet_infer.predict(
-                        roi, return_prob=True
-                    )  # [1,1,h,w]
-
+                    # DualUNet ROI 输出
+                    _, _, _, prob_roi = self.unet_infer.predict(roi, return_prob=True)
                     prob_roi = prob_roi.squeeze(0).squeeze(0)
 
-                    # 放回 full 尺寸
+                    # 放回全图
                     prob_roi_full[y1:y2, x1:x2] = torch.max(
                         prob_roi_full[y1:y2, x1:x2],
                         prob_roi
@@ -140,19 +132,22 @@ class FusionInfer:
                         "mask_prob": prob_roi
                     })
 
-                # ===== 4️⃣ 概率融合 =====
+                # 全图概率
+                mask_global, _, prob_global, _ = self.unet_infer.predict(
+                    img.unsqueeze(0), return_prob=True
+                )
+                prob_global = prob_global.squeeze(0).squeeze(0)
+
+                # 概率融合
                 final_prob = torch.max(
                     prob_global * self.global_weight,
                     prob_roi_full
                 )
 
-            # ===== 5️⃣ 二值化 =====
+            # ===== 3️⃣ 二值化 & 小连通域过滤 =====
             final_mask = (final_prob > self.threshold).float()
-
-            # ===== 6️⃣ 小连通域过滤（CPU上做） =====
             final_mask_np = final_mask.cpu().numpy().astype(np.uint8)
             final_mask_np = self.remove_small_components(final_mask_np)
-
             final_mask = torch.from_numpy(final_mask_np).to(self.device)
 
             full_masks[b] = final_mask

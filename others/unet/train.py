@@ -98,11 +98,6 @@ def main():
             roi_img = roi_img.to(device)
             roi_mask = roi_mask.to(device)
 
-            print("img:", img.shape)  # [3,H,W]
-            print("mask:", mask.shape)  # [1,H,W]
-            print("roi_img:", roi_img.shape)  # [3,h,w]
-            print("roi_mask:", roi_mask.shape)  # [1,h,w]
-
             global_out, roi_out = model(img, roi_img)
             loss_global = crack_loss(global_out, mask)
             loss_roi = crack_loss(roi_out, roi_mask)
@@ -126,19 +121,30 @@ def main():
         val_p = val_r = val_d = val_i = val_bi = 0.0
 
         with torch.no_grad():
-            for step, (img, mask) in enumerate(val_loader):
+            for step, (img, mask, roi_img, roi_mask) in enumerate(val_loader):
                 img = img.to(device)
                 mask = mask.to(device)
+                roi_img = roi_img.to(device)
+                roi_mask = roi_mask.to(device)
 
-                pred = model(img)
-                pred = torch.sigmoid(pred)    # ⭐ 非常关键
-                pred_bin = (pred > 0.5).float()
+                # DualUNet 返回两个输出
+                pred_global, pred_roi = model(img, roi_img)
 
-                val_p += precision(pred_bin, mask).item()
-                val_r += recall(pred_bin, mask).item()
-                val_d += dice(pred_bin, mask).item()
-                val_i += iou(pred_bin, mask).item()
-                val_bi += boundary_iou(pred_bin, mask).item()
+                # ⭐ 概率化
+                pred_global_prob = torch.sigmoid(pred_global)
+                pred_roi_prob = torch.sigmoid(pred_roi)
+
+                # ⭐ 二值化
+                pred_global_bin = (pred_global_prob > 0.5).float()
+                pred_roi_bin = (pred_roi_prob > 0.5).float()
+
+                # 你可以单独评估 global / roi，也可以做融合
+                # 这里先用 global 计算指标
+                val_p += precision(pred_global_bin, mask).item()
+                val_r += recall(pred_global_bin, mask).item()
+                val_d += dice(pred_global_bin, mask).item()
+                val_i += iou(pred_global_bin, mask).item()
+                val_bi += boundary_iou(pred_global_bin, mask).item()
 
         val_p /= len(val_loader)
         val_r /= len(val_loader)

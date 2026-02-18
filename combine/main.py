@@ -3,12 +3,10 @@ import torch
 from torch.utils.data import DataLoader
 from tqdm import tqdm
 
+from combine.fusion_infer import FusionInfer
 from others.unet.dataset import CrackDataset
 from others.unet.metrics import precision, recall, dice, boundary_iou, iou
-import segmentation_models_pytorch as smp
-from combine.unet.predict_unet import UNetInfer
-from combine.yolo.predict_yolo import YOLOInfer
-from others.unet.config import CFG
+
 
 device = "cuda" if torch.cuda.is_available() else "cpu"
 # --------------------------- 配置 ---------------------------

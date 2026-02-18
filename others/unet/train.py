@@ -135,14 +135,6 @@ def main():
                 val_i += iou(pred_bin, mask).item()
                 val_bi += boundary_iou(pred_bin, mask).item()
 
-                if (epoch + 1) % 10 == 0 and step == 0:
-                    log_sprite_wandb(
-                        img=img,
-                        mask=mask,
-                        pred=pred,
-                        max_images=4,
-                        tag=f"val/sprite_epoch_{epoch + 1}"
-                    )
         val_p /= len(val_loader)
         val_r /= len(val_loader)
         val_d /= len(val_loader)
@@ -164,39 +156,40 @@ def main():
             torch.save(model.state_dict(), "best_unet.pth")
             wandb.save("best_unet.pth")
         # --------2step Fusion Validation --------
-        val_p = val_r = val_d = val_i = val_bi = 0.0
-        fusion = FusionInfer(
-            unet_weight=WEIGHT_UNET,
-            yolo_weight=WEIGHT_YOLO,
-            device=device
-        )
-        with torch.no_grad():
-            for step, (img, mask) in enumerate(val_loader):
-                img = img.to(device)
-                mask = mask.to(device)
+        if (epoch + 1) % 10 == 0:
+            val_p = val_r = val_d = val_i = val_bi = 0.0
+            fusion = FusionInfer(
+                unet_weight=WEIGHT_UNET,
+                yolo_weight=WEIGHT_YOLO,
+                device=device
+            )
+            with torch.no_grad():
+                for step, (img, mask) in enumerate(val_loader):
+                    img = img.to(device)
+                    mask = mask.to(device)
 
-                full_mask, yolo_preds, roi_masks = fusion.predict(img)
+                    full_mask, yolo_preds, roi_masks = fusion.predict(img)
 
-                val_p += precision(full_mask, mask).item()
-                val_r += recall(full_mask, mask).item()
-                val_d += dice(full_mask, mask).item()
-                val_i += iou(full_mask, mask).item()
-                val_bi += boundary_iou(full_mask, mask).item()
+                    val_p += precision(full_mask, mask).item()
+                    val_r += recall(full_mask, mask).item()
+                    val_d += dice(full_mask, mask).item()
+                    val_i += iou(full_mask, mask).item()
+                    val_bi += boundary_iou(full_mask, mask).item()
 
-        val_p /= len(val_loader)
-        val_r /= len(val_loader)
-        val_d /= len(val_loader)
-        val_i /= len(val_loader)
-        val_bi /= len(val_loader)
+            val_p /= len(val_loader)
+            val_r /= len(val_loader)
+            val_d /= len(val_loader)
+            val_i /= len(val_loader)
+            val_bi /= len(val_loader)
 
-        # -------- Log --------
-        wandb.log({
-            "fusion/precision": val_p,
-            "fusion/recall": val_r,
-            "fusion/dice": val_d,
-            "fusion/iou": val_i,
-            "fusion/boundary_iou": val_bi
-        })
+            # -------- Log --------
+            wandb.log({
+                "fusion/precision": val_p,
+                "fusion/recall": val_r,
+                "fusion/dice": val_d,
+                "fusion/iou": val_i,
+                "fusion/boundary_iou": val_bi
+            })
 
     wandb.finish()
 

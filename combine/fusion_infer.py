@@ -33,12 +33,17 @@ class FusionInfer:
             all_roi_masks: list of list of dict，每个 batch 的 ROI mask
         """
         B, C, H, W = img_tensor.shape
+
         full_masks = torch.zeros((B, H, W), dtype=torch.uint8, device=self.device)
         all_yolo_preds = []
         all_roi_masks = []
 
         for b in range(B):
             img = img_tensor[b]  # [C,H,W]
+
+            # 先跑全图 UNet
+            global_mask = self.unet_infer.predict(img.unsqueeze(0))  # [1,1,H,W]
+            global_mask = global_mask.squeeze(0).squeeze(0).to(torch.uint8)
 
             # YOLO预测，需要 batch 维度
             yolo_input = img.unsqueeze(0)  # [1,C,H,W]
@@ -68,6 +73,7 @@ class FusionInfer:
                 # 合并回 full_mask
                 full_mask[y1:y2, x1:x2] = torch.max(full_mask[y1:y2, x1:x2], mask_roi)
 
+            full_mask = torch.max(full_mask, global_mask)
             full_masks[b] = full_mask
             all_roi_masks.append(roi_masks)
 

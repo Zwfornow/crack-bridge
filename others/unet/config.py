@@ -15,5 +15,6 @@ class CFG:
 
     train_img_dir = "../../datasets/crack500/train/images"
     train_mask_dir = "../../datasets/crack500/train/mask"
+    train_yolo_labels_dir = "../../datasets/crack500/train/yolo_predict_labels"
     val_img_dir = "../../datasets/crack500/val/images"
     val_mask_dir = "../../datasets/crack500/val/mask"

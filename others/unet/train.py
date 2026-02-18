@@ -62,8 +62,9 @@ def main():
     val_imgs = sorted(glob.glob(f"{CFG.val_img_dir}/*"))
     val_masks = sorted(glob.glob(f"{CFG.val_mask_dir}/*"))
 
-    train_ds = CrackDataset(train_imgs, train_masks)
-    val_ds = CrackDataset(val_imgs, val_masks)
+    train_ds = CrackDataset(train_imgs, train_masks, CFG.train_yolo_labels_dir, input_size=256,
+                           crop_prob=0.7)
+    val_ds = CrackDataset(val_imgs, val_masks, CFG.train_yolo_labels_dir, crop_prob=0)
 
     train_loader = DataLoader(
         train_ds,

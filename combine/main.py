@@ -4,6 +4,7 @@ from torch.utils.data import DataLoader
 from tqdm import tqdm
 
 from combine.fusion_infer import FusionInfer
+from combine.utils import visualize_fusion
 from others.unet.dataset import CrackDataset
 from others.unet.metrics import precision, recall, dice, boundary_iou, iou
 
@@ -12,11 +13,11 @@ device = "cuda" if torch.cuda.is_available() else "cpu"
 # --------------------------- 配置 ---------------------------
 WEIGHT_UNET = './unet/best_unet.pth'
 WEIGHT_YOLO = './yolo/best.pt'
-VAL_IMG_DIR = "../datasets/crack500/val/images"
-VAL_MASK_DIR = "../datasets/crack500/val/mask"
+# VAL_IMG_DIR = "../datasets/crack500/val/images"
+# VAL_MASK_DIR = "../datasets/crack500/val/mask"
 
-# VAL_IMG_DIR = "test_data/images"
-# VAL_MASK_DIR = "test_data/mask"
+VAL_IMG_DIR = "test_data/images"
+VAL_MASK_DIR = "test_data/mask"
 
 # --------------------------- 模型 ---------------------------
 fusion = FusionInfer(
@@ -49,13 +50,13 @@ for img_tensor, mask_tensor in pbar:
     img_tensor = img_tensor.to(device)
     mask_tensor = mask_tensor.to(device)
 
-    full_mask, yolo_preds, roi_masks = fusion.predict(img_tensor)
+    full_masks, all_yolo_preds, all_roi_masks = fusion.predict(img_tensor)
 
     # 增加batch+channel维度，方便指标计算
-    if full_mask.dim() == 2:
-        full_mask_b = full_mask.unsqueeze(0).unsqueeze(0)
+    if full_masks.dim() == 2:
+        full_mask_b = full_masks.unsqueeze(0).unsqueeze(0)
     else:
-        full_mask_b = full_mask
+        full_mask_b = full_masks
     if mask_tensor.dim() == 2:
         mask_b = mask_tensor.unsqueeze(0).unsqueeze(0)
     elif mask_tensor.dim() == 3:
@@ -70,13 +71,14 @@ for img_tensor, mask_tensor in pbar:
     val_i += iou(full_mask_b,mask_b).item()
     val_bi += boundary_iou(full_mask_b.float(), mask_b.float()).item()
 
-    # visualize_fusion(
-    #     img_tensor[0],  # 原图
-    #     mask_tensor[0],  # GT mask
-    #     yolo_preds[0],  # YOLO框
-    #     roi_masks[0],  # ROI mask
-    #     full_mask[0]  # 融合mask
-    # )
+    # 可视化
+    visualize_fusion(
+        img_tensor[0],
+        mask_tensor[0],
+        all_yolo_preds[0],
+        all_roi_masks[0],
+        full_masks[0]
+    )
 
 # --------------------------- 平均指标 ---------------------------
 n = len(val_loader)

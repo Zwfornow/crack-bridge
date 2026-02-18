@@ -3,6 +3,7 @@ import cv2
 
 import cv2
 import numpy as np
+import torch
 from matplotlib import pyplot as plt
 from ultralytics import YOLO
 
@@ -69,76 +70,137 @@ def save_visualization(img_rgb, mask, save_dir, name):
     cv2.imwrite(os.path.join(save_dir, name + "_overlay.png"),
                 cv2.cvtColor(blended, cv2.COLOR_RGB2BGR))
 
-
-def visualize_fusion(img_tensor, gt_mask_tensor, yolo_preds, roi_masks, full_mask):
+def parse_xyxy(box):
     """
-    可视化两阶段融合结果
+    安全解析 YOLO 输出
+    box: {'xyxy': numpy.array / tensor / list, 'conf': float}
+    返回 x1, y1, x2, y2, conf
+    """
+    conf = float(box.get('conf', 0.0))
+    xyxy = box.get('xyxy', [0, 0, 0, 0])
 
-    参数：
-    - img_tensor: [C,H,W] 或 [1,C,H,W] 原图 Tensor (0~1 或 0~255)
-    - gt_mask_tensor: [H,W] 或 [1,H,W] Ground truth mask (0/1)
-    - yolo_preds: YOLO预测列表 [{'xyxy':[x1,y1,x2,y2],'conf':..,'class':..}, ...]
-    - roi_masks: list of dict, 每个 dict 包含 roi_index, box, mask Tensor [H_roi,W_roi]
-    - full_mask: [H,W] Tensor, 最终融合 mask
+    # 转为 numpy 数组
+    if isinstance(xyxy, torch.Tensor):
+        xyxy = xyxy.detach().cpu().numpy()
+    elif isinstance(xyxy, list):
+        xyxy = np.array(xyxy)
+    # 如果是 numpy 数组就不用处理
 
-    功能：
-    - 展示原图、GT mask、YOLO框、ROI mask、最终融合 mask
+    x1, y1, x2, y2 = xyxy[:4].astype(int)
+    return x1, y1, x2, y2, conf
+def visualize_fusion(
+    img_tensor,
+    gt_mask_tensor,
+    yolo_preds,
+    roi_masks,
+    full_mask,
+    global_mask=None,
+    threshold=0.5
+):
+    """
+    可视化 FusionInfer.predict 输出
+    参数:
+        img_tensor: [C,H,W] 或 [1,C,H,W] 原图 Tensor
+        gt_mask_tensor: [H,W] 或 [1,H,W] 或 [1,1,H,W] Ground truth mask
+        yolo_preds: list of dict (单 batch)
+        roi_masks: list of dict (单 batch)
+        full_mask: [H,W] Tensor，最终融合 mask
+        global_mask: 可选 [H,W] Tensor，全图 UNet mask
+        threshold: 二值化阈值
     """
 
-    # 如果有 batch 维度，去掉
+    # ----------------------
+    # 处理图像
+    # ----------------------
     if img_tensor.dim() == 4:
         img = img_tensor[0]
     else:
         img = img_tensor
-    if gt_mask_tensor.dim() == 3:
+    img = img.permute(1,2,0).cpu().numpy()  # H,W,C
+    if img.max() <= 1:
+        img = (img * 255).astype(np.uint8)
+    H,W,C = img.shape
+
+    # ----------------------
+    # 处理 GT mask
+    # ----------------------
+    if gt_mask_tensor.dim() == 4:
+        gt_mask = gt_mask_tensor[0,0]
+    elif gt_mask_tensor.dim() == 3:
         gt_mask = gt_mask_tensor[0]
     else:
         gt_mask = gt_mask_tensor
-    img = img.permute(1, 2, 0).cpu().numpy()  # [H,W,C]
-    if img.max() <= 1:
-        img = (img * 255).astype(np.uint8)
+    gt_mask = gt_mask.cpu().numpy()
 
-    H, W, C = img.shape
+    # ----------------------
+    # 准备绘图
+    # ----------------------
+    n_cols = 6 if global_mask is not None else 5
+    fig, axes = plt.subplots(1, n_cols, figsize=(4*n_cols,5))
 
-    # 绘制原图 + GT mask
-    fig, axes = plt.subplots(1, 5, figsize=(20, 5))
+    # ---- 原图 ----
     axes[0].imshow(img)
     axes[0].set_title("Original Image")
     axes[0].axis("off")
 
-    axes[1].imshow(gt_mask.cpu(), cmap="gray")
+    # ---- GT mask ----
+    axes[1].imshow(gt_mask, cmap="gray")
     axes[1].set_title("Ground Truth Mask")
     axes[1].axis("off")
 
-    # YOLO 框
+    # ---- YOLO 框 ----
     img_boxes = img.copy()
     for box in yolo_preds:
-        x1, y1, x2, y2 = map(int, box['xyxy'])
+        x1, y1, x2, y2, conf = parse_xyxy(box)
+
+        # 保证在图像范围内
+        x1 = max(0, min(W - 1, x1))
+        y1 = max(0, min(H - 1, y1))
+        x2 = max(0, min(W - 1, x2))
+        y2 = max(0, min(H - 1, y2))
+
+        if x2 <= x1 or y2 <= y1:
+            continue
+
         cv2.rectangle(img_boxes, (x1, y1), (x2, y2), (0, 255, 0), 2)
-        cv2.putText(img_boxes, f"{box['conf']:.2f}", (x1, y1 - 5),
+        cv2.putText(img_boxes, f"{conf:.2f}", (x1, max(y1 - 5, 0)),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 255, 0), 1)
+
     axes[2].imshow(img_boxes)
     axes[2].set_title("YOLO Boxes")
     axes[2].axis("off")
 
-    # ROI mask
+    # ---- ROI mask ----
     roi_overlay = img.copy()
     for roi in roi_masks:
-        mask_roi = roi['mask'].cpu().numpy()
-        x1, y1, x2, y2 = map(int, roi['box'].cpu().numpy())
-        # 将 roi mask 映射回原图
-        roi_overlay[y1:y2, x1:x2][mask_roi > 0] = [0, 255, 0]
+        mask_prob = roi['mask_prob'].cpu().numpy()
+        x1, y1, x2, y2 = roi['box'].cpu().numpy().astype(int)
+        # resize mask_prob 到 ROI 尺寸
+        mask_resized = cv2.resize(mask_prob, (x2 - x1, y2 - y1))
+        roi_overlay[y1:y2, x1:x2][mask_resized > threshold] = [0,255,0]
     axes[3].imshow(roi_overlay)
-    axes[3].set_title("ROI UNet Mask")
+    axes[3].set_title("ROI Mask Overlay")
     axes[3].axis("off")
 
-    # 最终融合 mask
+    # ---- 全图 UNet mask ----
+    if global_mask is not None:
+        global_overlay = img.copy()
+        global_np = global_mask.cpu().numpy()
+        global_overlay[global_np > threshold] = [0,0,255]
+        axes[4].imshow(global_overlay)
+        axes[4].set_title("Global UNet Overlay")
+        axes[4].axis("off")
+        fusion_idx = 5
+    else:
+        fusion_idx = 4
+
+    # ---- 融合 mask ----
     final_overlay = img.copy()
-    final_mask_np = full_mask.cpu().numpy()
-    final_overlay[final_mask_np > 0] = [255, 0, 0]
-    axes[4].imshow(final_overlay)
-    axes[4].set_title("Full Mask Overlay")
-    axes[4].axis("off")
+    full_np = full_mask.cpu().numpy()
+    final_overlay[full_np > threshold] = [255,0,0]
+    axes[fusion_idx].imshow(final_overlay)
+    axes[fusion_idx].set_title("Fusion Mask Overlay")
+    axes[fusion_idx].axis("off")
 
     plt.tight_layout()
     plt.show()

@@ -20,7 +20,6 @@ from config import CFG
 from dataset import CrackDataset
 from losses import crack_loss
 from metrics import precision, recall, dice, iou, boundary_iou
-from util import log_sprite_wandb
 
 device = "cuda" if torch.cuda.is_available() else "cpu"
 
@@ -157,6 +156,7 @@ def main():
             wandb.save("best_unet.pth")
         # --------2step Fusion Validation --------
         if (epoch + 1) % 10 == 0:
+            print("start 2 step validation ...")
             val_p = val_r = val_d = val_i = val_bi = 0.0
             fusion = FusionInfer(
                 unet_weight=WEIGHT_UNET,

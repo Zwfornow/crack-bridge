@@ -4,6 +4,8 @@ import os
 import sys
 import os
 
+from others.unet.model import DualUNet
+
 current_dir = os.path.dirname(os.path.abspath(__file__))
 # 获取项目根目录（根据你的路径结构调整，这里假设 combine 文件夹在项目根目录）
 project_root = os.path.abspath(os.path.join(current_dir, '../../'))
@@ -12,7 +14,6 @@ sys.path.append(project_root)
 
 import torch
 import wandb
-import segmentation_models_pytorch as smp
 from torch.utils.data import DataLoader
 from tqdm import tqdm
 from combine.fusion_infer import FusionInfer
@@ -41,12 +42,7 @@ def main():
     )
 
     # ---------- Model ----------
-    model = smp.Unet(
-        encoder_name=CFG.encoder,          # e.g. "timm-resnet34"
-        in_channels=CFG.in_channels,        # 3
-        classes=CFG.num_classes,            # 1
-        activation=None                    # 配合 BCE / Dice
-    ).to(device)
+    model = DualUNet().to(device)
 
     optimizer = torch.optim.AdamW(
         model.parameters(), lr=CFG.lr
@@ -62,9 +58,8 @@ def main():
     val_imgs = sorted(glob.glob(f"{CFG.val_img_dir}/*"))
     val_masks = sorted(glob.glob(f"{CFG.val_mask_dir}/*"))
 
-    train_ds = CrackDataset(train_imgs, train_masks, CFG.train_yolo_labels_dir, input_size=256,
-                           crop_prob=0.7)
-    val_ds = CrackDataset(val_imgs, val_masks, CFG.train_yolo_labels_dir, crop_prob=0)
+    train_ds = CrackDataset(train_imgs, train_masks, CFG.train_yolo_labels_dir, input_size=256)
+    val_ds = CrackDataset(val_imgs, val_masks, CFG.train_yolo_labels_dir)
 
     train_loader = DataLoader(
         train_ds,
@@ -97,14 +92,24 @@ def main():
 
         pbar = tqdm(train_loader, desc=f"Epoch [{epoch+1}/{CFG.epochs}]")
 
-        for img, mask in pbar:
-            img = img.to(device)
-            mask = mask.to(device)
+        for img, mask,roi_img, roi_mask in pbar:
+            img = img.to(device)  # [B,3,H,W]
+            mask = mask.to(device)  # [B,1,H,W]
+            roi_img = roi_img.to(device)
+            roi_mask = roi_mask.to(device)
 
-            pred = model(img)                 # logits
-            loss = crack_loss(pred, mask)
+            print("img:", img.shape)  # [3,H,W]
+            print("mask:", mask.shape)  # [1,H,W]
+            print("roi_img:", roi_img.shape)  # [3,h,w]
+            print("roi_mask:", roi_mask.shape)  # [1,h,w]
 
-            optimizer.zero_grad()
+            global_out, roi_out = model(img, roi_img)
+            loss_global = crack_loss(global_out, mask)
+            loss_roi = crack_loss(roi_out, roi_mask)
+
+            alpha = 0.5  # ROI loss 权重，可调整
+            loss = loss_global + alpha * loss_roi
+
             loss.backward()
             optimizer.step()
 

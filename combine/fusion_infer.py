@@ -139,10 +139,9 @@ class FusionInfer:
                 prob_global = prob_global.squeeze(0).squeeze(0)
 
                 # 概率融合
-                final_prob = torch.max(
-                    prob_global * self.global_weight,
-                    prob_roi_full
-                )
+                epsilon = 1e-6
+                alpha = prob_global / (prob_global + prob_roi_full + epsilon)
+                final_prob = alpha * prob_global + (1 - alpha) * prob_roi_full
 
             # ===== 3️⃣ 二值化 & 小连通域过滤 =====
             final_mask = (final_prob > self.threshold).float()

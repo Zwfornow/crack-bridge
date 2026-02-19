@@ -14,11 +14,11 @@ device = "cuda" if torch.cuda.is_available() else "cpu"
 # --------------------------- 配置 ---------------------------
 WEIGHT_UNET = './unet/best_unet.pth'
 WEIGHT_YOLO = './yolo/best.pt'
-# VAL_IMG_DIR = "../datasets/crack500/val/images"
-# VAL_MASK_DIR = "../datasets/crack500/val/mask"
+VAL_IMG_DIR = "../datasets/crack500/val/images"
+VAL_MASK_DIR = "../datasets/crack500/val/mask"
 
-VAL_IMG_DIR = "test_data/images"
-VAL_MASK_DIR = "test_data/mask"
+# VAL_IMG_DIR = "test_data/images"
+# VAL_MASK_DIR = "test_data/mask"
 
 # --------------------------- 模型 ---------------------------
 fusion = FusionInfer(
@@ -73,13 +73,13 @@ for step, (img, mask, roi_img, roi_mask) in enumerate(val_loader):
     val_bi += boundary_iou(full_mask_b.float(), mask_b.float()).item()
 
     # 可视化
-    visualize_fusion(
-        img_tensor[0],
-        mask_tensor[0],
-        all_yolo_preds[0],
-        all_roi_masks[0],
-        full_masks[0]
-    )
+    # visualize_fusion(
+    #     img_tensor[0],
+    #     mask_tensor[0],
+    #     all_yolo_preds[0],
+    #     all_roi_masks[0],
+    #     full_masks[0]
+    # )
 
 # --------------------------- 平均指标 ---------------------------
 n = len(val_loader)

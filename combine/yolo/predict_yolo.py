@@ -15,13 +15,13 @@ class YOLOInfer:
         self.model.fuse()  # 加速推理
 
         # 置信度 / NMS IOU
-        self.model.conf = conf_thres
-        self.model.iou = iou_thres
+        self.conf = conf_thres
+        self.iou = iou_thres
         self.model.to(device)
 
     @torch.no_grad()
     def predict(self, img):
-        results = self.model(img,verbose=False)  # 官方 YOLO
+        results = self.model(img,verbose=False, conf = self.conf, iou = self.iou)  # 官方 YOLO
         preds = []
         for box in results[0].boxes:
             xyxy = box.xyxy[0].cpu().numpy()

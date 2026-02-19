@@ -16,9 +16,9 @@ class FusionInfer:
         yolo_weight,
         device="cuda",
         input_size=256,
-        global_weight=0.6,   # 全图概率权重（抑制FP） // todo 修改权重
-        threshold=0.65,      # 最终二值阈值 // todo 修改阈值
-        min_area=20          # 小连通域过滤（像素）// todo 对比试验
+        global_weight=0.8,   # 全图概率权重（抑制FP）
+        threshold=0.65,      # 最终二值阈值
+        min_area=10          # 小连通域过滤（像素）
     ):
         self.device = device
         self.global_weight = global_weight

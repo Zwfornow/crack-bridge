@@ -84,7 +84,6 @@ class UNetInfer:
         # forward
         global_out, roi_out = self.model(img, roi_img_tensor)
 
-
         # 概率
         prob_global = torch.sigmoid(global_out)
         mask_global = (prob_global > 0.5).float()

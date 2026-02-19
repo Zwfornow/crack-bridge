@@ -124,18 +124,16 @@ def main():
                 img = img.to(device)
                 mask = mask.to(device)
                 roi_img = roi_img.to(device)
-                roi_mask = roi_mask.to(device)
 
                 # DualUNet 返回两个输出
                 pred_global, pred_roi = model(img, roi_img)
 
                 # ⭐ 概率化
                 pred_global_prob = torch.sigmoid(pred_global)
-                pred_roi_prob = torch.sigmoid(pred_roi)
+
 
                 # ⭐ 二值化
                 pred_global_bin = (pred_global_prob > 0.5).float()
-                pred_roi_bin = (pred_roi_prob > 0.5).float()
 
                 # 你可以单独评估 global / roi，也可以做融合
                 # 这里先用 global 计算指标

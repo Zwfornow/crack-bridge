@@ -3,15 +3,11 @@ import torch
 from combine.unet.predict_unet import UNetInfer
 import segmentation_models_pytorch as smp
 from others.unet.config import CFG
+from others.unet.model import DualUNet
 
 device = 'cuda'
 
-unet_model = smp.Unet(
-    encoder_name=CFG.encoder,
-    in_channels=CFG.in_channels,
-    classes=CFG.num_classes,
-    activation=None
-).to(device)
+unet_model = DualUNet().to(device)
 
 unet_weight = './best_unet.pth'
 
@@ -36,7 +32,7 @@ import matplotlib.pyplot as plt
 # -----------------------------
 # 1️⃣ 读取图片
 # -----------------------------
-img_path = './test_img2.png'  # 替换成你的图片路径
+img_path = './test_image.jpg'  # 替换成你的图片路径
 img = cv2.imread(img_path)
 img = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)  # BGR -> RGB
 img_input = torch.from_numpy(img).permute(2, 0, 1).unsqueeze(0).float()  # [1,C,H,W]
@@ -46,7 +42,7 @@ img_input = torch.from_numpy(img).permute(2, 0, 1).unsqueeze(0).float()  # [1,C,
 # 2️⃣ 预测
 # -----------------------------
 # 返回二值 mask 和概率 mask
-mask_bin, mask_prob = unet_infer.predict(img_input, return_prob=True)  # [1,1,H,W]
+mask_bin,_, mask_prob,_ = unet_infer.predict(img_input, return_prob=True)  # [1,1,H,W]
 
 # 去掉 batch 和 channel
 mask_bin = mask_bin.squeeze(0).squeeze(0).cpu().numpy().astype(np.uint8)

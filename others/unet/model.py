@@ -66,23 +66,22 @@ class DualUNet(nn.Module):
         self.roi_to_att = nn.Conv2d(CFG.num_classes, CFG.num_classes, kernel_size=1)
 
     def forward(self, global_img, roi_img=None):
-        # 全图 logits
-        global_out = self.backbone(global_img)  # [B,1,H,W]
+        global_out = self.backbone(global_img)  # logits
 
         roi_out = None
 
         if roi_img is not None:
-            roi_logits = self.backbone(roi_img)  # [B,1,h,w]
-            roi_refined = self.roi_head(roi_logits)  # ROI 增强
+            roi_logits = self.backbone(roi_img)
+            roi_refined = self.roi_head(roi_logits)
 
-            # -------- ROI → attention --------
-            att = torch.sigmoid(self.roi_to_att(roi_refined))  # [B,1,h,w]
+            # ROI → attention（停止梯度）
+            att = torch.sigmoid(self.roi_to_att(roi_refined.detach()))
             att = torch.nn.functional.interpolate(
                 att, size=global_out.shape[2:], mode="bilinear", align_corners=False
             )
 
-            # 调制 global 分支
-            global_out = global_out * (1 + 0.5 * att)
+            # 用加法而不是乘法（更稳定）
+            global_out = global_out + 0.2 * att
 
             roi_out = roi_refined
 

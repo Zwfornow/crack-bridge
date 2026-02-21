@@ -4,7 +4,7 @@ class CFG:
     run_name = "unet-resnet34"
 
     img_size = 512
-    epochs = 100
+    epochs = 200
     batch_size = 4
     lr = 1e-5
 

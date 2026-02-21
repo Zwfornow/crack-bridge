@@ -159,10 +159,10 @@ def main():
             "val/boundary_iou": val_bi
         })
 
-        if val_d > best_dice:
-            best_dice = val_d
-            torch.save(model.state_dict(), "best_unet.pth")
-            wandb.save("best_unet.pth")
+
+
+        torch.save(model.state_dict(), "best_unet.pth")
+        wandb.save("best_unet.pth")
         # --------2step Fusion Validation --------
         if epoch % 5 == 0:
             print("start 2 step validation ...")

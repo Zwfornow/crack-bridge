@@ -102,6 +102,7 @@ def main():
             loss_roi = crack_loss(roi_out, roi_mask)
 
             alpha = 0.5  # ROI loss 权重，可调整
+            # todo 调整
             loss = loss_global + alpha * loss_roi
 
             loss.backward()

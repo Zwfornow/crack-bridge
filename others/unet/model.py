@@ -1,4 +1,4 @@
-
+import torch
 import torch.nn as nn
 import segmentation_models_pytorch as smp
 
@@ -62,18 +62,28 @@ class DualUNet(nn.Module):
         self.global_head = nn.Identity()  # 使用 backbone 输出
         # ROI 分支输出
         self.roi_head =  ROIHead(in_channels=CFG.num_classes, out_channels=CFG.num_classes)
+        # ROI 输出引导全局注意力
+        self.roi_to_att = nn.Conv2d(CFG.num_classes, CFG.num_classes, kernel_size=1)
 
     def forward(self, global_img, roi_img=None):
-        """
-        global_img: [B,3,H,W]
-        roi_img: [B,3,h,w] 可选
-        """
-        # 全图输出
+        # 全图 logits
         global_out = self.backbone(global_img)  # [B,1,H,W]
 
         roi_out = None
+
         if roi_img is not None:
-            # 将 ROI 放缩到 backbone 输入大小（如果不同）
-            roi_out = self.backbone(roi_img)
+            roi_logits = self.backbone(roi_img)  # [B,1,h,w]
+            roi_refined = self.roi_head(roi_logits)  # ROI 增强
+
+            # -------- ROI → attention --------
+            att = torch.sigmoid(self.roi_to_att(roi_refined))  # [B,1,h,w]
+            att = torch.nn.functional.interpolate(
+                att, size=global_out.shape[2:], mode="bilinear", align_corners=False
+            )
+
+            # 调制 global 分支
+            global_out = global_out * (1 + 0.5 * att)
+
+            roi_out = roi_refined
 
         return global_out, roi_out

@@ -97,7 +97,7 @@ def main():
             roi_img = roi_img.to(device)
             roi_mask = roi_mask.to(device)
 
-            global_out, roi_out = model(img, roi_img)
+            global_out, roi_out = model(img, roi_img, epoch)
             loss_global = crack_loss(global_out, mask)
             loss_roi = crack_loss(roi_out, roi_mask)
 

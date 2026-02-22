@@ -102,7 +102,6 @@ def main():
             loss_roi = crack_loss(roi_out, roi_mask)
 
             alpha = 0.5  # ROI loss 权重，可调整
-            # todo 调整
             loss = loss_global + alpha * loss_roi
 
             loss.backward()
@@ -160,10 +159,9 @@ def main():
             "val/boundary_iou": val_bi
         })
 
-        if val_d > best_dice:
-            best_dice = val_d
-            torch.save(model.state_dict(), "best_unet.pth")
-            wandb.save("best_unet.pth")
+
+        torch.save(model.state_dict(), "best_unet.pth")
+        wandb.save("best_unet.pth")
         # --------2step Fusion Validation --------
         if epoch % 5 == 0:
             print("start 2 step validation ...")

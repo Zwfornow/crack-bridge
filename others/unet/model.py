@@ -65,7 +65,7 @@ class DualUNet(nn.Module):
         # ROI 输出引导全局注意力
         self.roi_to_att = nn.Conv2d(CFG.num_classes, CFG.num_classes, kernel_size=1)
 
-    def forward(self, global_img, roi_img=None):
+    def forward(self, global_img, roi_img=None,epoch=None):
         global_out = self.backbone(global_img)  # logits
 
         roi_out = None
@@ -81,7 +81,10 @@ class DualUNet(nn.Module):
             )
 
             # 用加法而不是乘法（更稳定）
-            global_out = global_out + 0.2 * att
+            # 0均值
+            att = att - att.mean(dim=(2, 3), keepdim=True)
+            if epoch is not None and epoch >= CFG.roi_warmup:
+                global_out = global_out + 0.2 * att
 
             roi_out = roi_refined
 

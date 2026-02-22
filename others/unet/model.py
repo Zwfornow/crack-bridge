@@ -112,8 +112,9 @@ class DualUNet(nn.Module):
 
     def forward(self, global_img, roi_img=None):
         # --------- global 分支 ---------
-        global_features = self.encoder(global_img)
-        global_decoder = self.decoder(*global_features)
+        global_features = self.encoder(global_img)  # list
+        # decoder 接口修正
+        global_decoder = self.decoder(global_features)
         global_out = self.segmentation_head(global_decoder)
 
         roi_out = None
@@ -121,7 +122,7 @@ class DualUNet(nn.Module):
         # --------- ROI 分支 ---------
         if roi_img is not None:
             roi_features = self.encoder(roi_img)
-            roi_decoder = self.decoder(*roi_features)
+            roi_decoder = self.decoder(roi_features)
             roi_logits = self.segmentation_head(roi_decoder)
             roi_out = self.roi_head(roi_logits)
 

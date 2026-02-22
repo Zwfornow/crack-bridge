@@ -48,44 +48,81 @@ class ROIHead(nn.Module):
         x = x + residual  # 残差连接
         return x
 
+class MSSE(nn.Module):
+    def __init__(self, channels):
+        super().__init__()
+        self.conv3 = nn.Conv2d(channels, channels, 3, padding=1, bias=False)
+        self.conv1x7 = nn.Conv2d(channels, channels, (1, 7), padding=(0, 3), bias=False)
+        self.conv7x1 = nn.Conv2d(channels, channels, (7, 1), padding=(3, 0), bias=False)
+        self.fuse = nn.Conv2d(channels * 3, channels, 1, bias=False)
+        self.relu = nn.ReLU(inplace=True)
+
+    def forward(self, x):
+        identity = x
+
+        c1 = self.conv3(x)
+        c2 = self.conv1x7(x)
+        c3 = self.conv7x1(x)
+
+        x = torch.cat([c1, c2, c3], dim=1)
+        x = self.fuse(x)
+        x = self.relu(x)
+
+        return x + identity  # ⭐ 残差，防止特征破坏
+
+class EncoderMSSE(nn.Module):
+    def __init__(self, encoder):
+        super().__init__()
+        self.encoder = encoder
+        channels = encoder.out_channels
+
+        self.msse_blocks = nn.ModuleList([
+            MSSE(c) for c in channels
+        ])
+
+    def forward(self, x):
+        features = self.encoder(x)
+        enhanced = []
+
+        for f, msse in zip(features, self.msse_blocks):
+            enhanced.append(msse(f))
+
+        return enhanced
+
 class DualUNet(nn.Module):
     def __init__(self):
         super().__init__()
-        # backbone shared
-        self.backbone = smp.Unet(
-            encoder_name=CFG.encoder,  # e.g. "timm-resnet34"
-            in_channels=CFG.in_channels,  # 3
-            classes=CFG.num_classes,  # 1
-            activation=None  # 配合 BCE / Dice
-        )
-        # 全图分支输出
-        self.global_head = nn.Identity()  # 使用 backbone 输出
-        # ROI 分支输出
-        self.roi_head =  ROIHead(in_channels=CFG.num_classes, out_channels=CFG.num_classes)
-        # ROI 输出引导全局注意力
-        self.roi_to_att = nn.Conv2d(CFG.num_classes, CFG.num_classes, kernel_size=1)
 
-    def forward(self, global_img, roi_img=None,epoch=None):
-        global_out = self.backbone(global_img)  # logits
+        base_unet = smp.Unet(
+            encoder_name=CFG.encoder,
+            in_channels=CFG.in_channels,
+            classes=CFG.num_classes,
+            activation=None
+        )
+
+        # Encoder + MSSE
+        self.encoder = EncoderMSSE(base_unet.encoder)
+
+        # decoder 和 segmentation_head 保留原来的
+        self.decoder = base_unet.decoder
+        self.segmentation_head = base_unet.segmentation_head
+
+        # ROI head
+        self.roi_head = ROIHead(in_channels=CFG.num_classes, out_channels=CFG.num_classes)
+
+    def forward(self, global_img, roi_img=None):
+        # --------- global 分支 ---------
+        global_features = self.encoder(global_img)
+        global_decoder = self.decoder(*global_features)
+        global_out = self.segmentation_head(global_decoder)
 
         roi_out = None
 
+        # --------- ROI 分支 ---------
         if roi_img is not None:
-            roi_logits = self.backbone(roi_img)
-            roi_refined = self.roi_head(roi_logits)
-
-            # ROI → attention（停止梯度）
-            att = torch.sigmoid(self.roi_to_att(roi_refined.detach()))
-            att = torch.nn.functional.interpolate(
-                att, size=global_out.shape[2:], mode="bilinear", align_corners=False
-            )
-
-            # 用加法而不是乘法（更稳定）
-            # 0均值
-            att = att - att.mean(dim=(2, 3), keepdim=True)
-            if epoch is not None and epoch >= CFG.roi_warmup:
-                global_out = global_out + 0.2 * att
-
-            roi_out = roi_refined
+            roi_features = self.encoder(roi_img)
+            roi_decoder = self.decoder(*roi_features)
+            roi_logits = self.segmentation_head(roi_decoder)
+            roi_out = self.roi_head(roi_logits)
 
         return global_out, roi_out

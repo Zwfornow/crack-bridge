@@ -93,7 +93,7 @@ class DualUNet(nn.Module):
         roi_out = None
         if roi_img is not None:
             # ROI 预测也 detach，避免影响全图梯度
-            roi_out = self.backbone(roi_img).detach()
+            roi_out = self.backbone(roi_img)
             # 进一步可以加 ROI Head
             roi_out = self.roi_head(roi_out)
 

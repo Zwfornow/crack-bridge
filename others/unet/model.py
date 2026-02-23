@@ -48,6 +48,18 @@ class ROIHead(nn.Module):
         x = x + residual  # 残差连接
         return x
 
+class BoundaryHead(nn.Module):
+    def __init__(self, in_channels=1):
+        super().__init__()
+        self.conv = nn.Sequential(
+            nn.Conv2d(in_channels, 8, 3, padding=1),
+            nn.ReLU(inplace=True),
+            nn.Conv2d(8, 1, 1)
+        )
+
+    def forward(self, x):
+        return self.conv(x)
+
 class DualUNet(nn.Module):
     def __init__(self):
         super().__init__()
@@ -63,6 +75,8 @@ class DualUNet(nn.Module):
         # ROI 分支输出
         self.roi_head =  ROIHead(in_channels=CFG.num_classes, out_channels=CFG.num_classes)
 
+        self.boundary_head = BoundaryHead(in_channels=CFG.num_classes)
+
     def forward(self, global_img, roi_img=None):
         """
         global_img: [B,3,H,W]
@@ -70,10 +84,11 @@ class DualUNet(nn.Module):
         """
         # 全图输出
         global_out = self.backbone(global_img)  # [B,1,H,W]
+        boundary_out = self.boundary_head(global_out)  # 边界输出
 
         roi_out = None
         if roi_img is not None:
             # 将 ROI 放缩到 backbone 输入大小（如果不同）
             roi_out = self.backbone(roi_img)
 
-        return global_out, roi_out
+        return global_out, roi_out ,boundary_out

@@ -2,6 +2,19 @@ import numpy as np
 import wandb
 import torch
 import cv2
+import torch.nn as nn
+
+def mask_to_boundary(mask, dilation=1):
+    """
+    mask: [B,1,H,W] 0/1
+    """
+    kernel = torch.ones((1,1,3,3), device=mask.device)
+
+    dilated = nn.functional.conv2d(mask, kernel, padding=1) > 0
+    eroded  = nn.functional.conv2d(mask, kernel, padding=1) == 9
+
+    boundary = (dilated ^ eroded).float()
+    return boundary
 
 def create_panel(img, gt, pred):
     """

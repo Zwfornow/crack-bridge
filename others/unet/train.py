@@ -4,6 +4,8 @@ import os
 import sys
 import os
 
+from others.unet.util import mask_to_boundary
+
 current_dir = os.path.dirname(os.path.abspath(__file__))
 # 获取项目根目录（根据你的路径结构调整，这里假设 combine 文件夹在项目根目录）
 project_root = os.path.abspath(os.path.join(current_dir, '../../'))
@@ -97,12 +99,19 @@ def main():
             roi_img = roi_img.to(device)
             roi_mask = roi_mask.to(device)
 
-            global_out, roi_out = model(img, roi_img)
+            global_out, roi_out, boundary_out = model(img, roi_img)
             loss_global = crack_loss(global_out, mask)
             loss_roi = crack_loss(roi_out, roi_mask)
 
+            boundary_gt = mask_to_boundary(mask)
+
+            loss_boundary =  torch.nn.functional.binary_cross_entropy_with_logits(
+                boundary_out,
+                boundary_gt
+            )
+
             alpha = 0.5  # ROI loss 权重，可调整
-            loss = loss_global + alpha * loss_roi
+            loss = loss_global + alpha * loss_roi + 0.2 * loss_boundary
 
             loss.backward()
             optimizer.step()

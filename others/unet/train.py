@@ -134,7 +134,7 @@ def main():
                 roi_img = roi_img.to(device)
 
                 # DualUNet 返回两个输出
-                pred_global, pred_roi = model(img, roi_img)
+                pred_global, pred_roi, _ = model(img, roi_img)
 
                 # ⭐ 概率化
                 pred_global_prob = torch.sigmoid(pred_global)

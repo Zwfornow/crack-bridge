@@ -121,7 +121,7 @@ class DualUNet(nn.Module):
 
         # decoder_features 顺序：
         # [256,128,64,32,16]
-        boundary_feats = self.decoder_features[:3]
+        boundary_feats = [f.detach() for f in self.decoder_features[:3]]
         boundary_out = self.boundary_head(
             boundary_feats,
             target_size=global_out.shape[2:]

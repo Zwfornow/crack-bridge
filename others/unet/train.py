@@ -92,7 +92,8 @@ def main():
 
         pbar = tqdm(train_loader, desc=f"Epoch [{epoch+1}/{CFG.epochs}]")
 
-        for img, mask,roi_img, roi_mask in pbar:
+        for img, mask, roi_img, roi_mask in pbar:
+            optimizer.zero_grad()
             img = img.to(device)  # [B,3,H,W]
             mask = mask.to(device)  # [B,1,H,W]
             roi_img = roi_img.to(device)

@@ -73,7 +73,7 @@ class DualUNet(nn.Module):
         # 全图分支输出
         self.global_head = nn.Identity()  # 使用 backbone 输出
         # ROI 分支输出
-        self.roi_head =  ROIHead(in_channels=CFG.num_classes, out_channels=CFG.num_classes)
+        self.roi_head = ROIHead(in_channels=CFG.num_classes, out_channels=CFG.num_classes)
 
         self.boundary_head = BoundaryHead(in_channels=CFG.num_classes)
 
@@ -82,13 +82,19 @@ class DualUNet(nn.Module):
         global_img: [B,3,H,W]
         roi_img: [B,3,h,w] 可选
         """
-        # 全图输出
+        # ========= 全图输出 =========
         global_out = self.backbone(global_img)  # [B,1,H,W]
-        boundary_out = self.boundary_head(global_out)  # 边界输出
 
+        # ========= 边界输出 =========
+        # detach 防止 boundary loss 干扰 backbone
+        boundary_out = self.boundary_head(global_out.detach())  # [B,1,H,W]
+
+        # ========= ROI 输出 =========
         roi_out = None
         if roi_img is not None:
-            # 将 ROI 放缩到 backbone 输入大小（如果不同）
-            roi_out = self.backbone(roi_img)
+            # ROI 预测也 detach，避免影响全图梯度
+            roi_out = self.backbone(roi_img).detach()
+            # 进一步可以加 ROI Head
+            roi_out = self.roi_head(roi_out)
 
-        return global_out, roi_out ,boundary_out
+        return global_out, roi_out, boundary_out

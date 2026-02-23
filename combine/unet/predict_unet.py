@@ -82,7 +82,7 @@ class UNetInfer:
                 roi_img_tensor = (roi_img_tensor - mean) / std
 
         # forward
-        global_out, roi_out = self.model(img, roi_img_tensor)
+        global_out, roi_out, _ = self.model(img, roi_img_tensor)
 
         # 概率
         prob_global = torch.sigmoid(global_out)

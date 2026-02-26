@@ -70,13 +70,16 @@ class FusionInfer:
         """
         img_tensor: [B,C,H,W]  0~1 或 0~255
         返回:
-            full_masks: [B,H,W] uint8
+            full_masks:   [B,H,W] uint8   融合最终结果
+            global_masks: [B,H,W] uint8   全图UNet结果
             all_yolo_preds
             all_roi_masks
         """
         B, C, H, W = img_tensor.shape
 
         full_masks = torch.zeros((B, H, W), dtype=torch.uint8, device=self.device)
+        global_masks = torch.zeros((B, H, W), dtype=torch.uint8, device=self.device)
+
         all_yolo_preds = []
         all_roi_masks = []
 
@@ -94,12 +97,18 @@ class FusionInfer:
                 mask_global, mask_roi, prob_global, prob_roi = self.unet_infer.predict(
                     img.unsqueeze(0), return_prob=True
                 )
+
+                mask_global = mask_global.squeeze(0).squeeze(0)
                 prob_global = prob_global.squeeze(0).squeeze(0)
+
+                global_masks[b] = mask_global  # ✅ 保存 global mask
+
                 prob_roi_full = torch.zeros((H, W), device=self.device)
                 final_prob = prob_global
                 roi_masks = []
+
             else:
-                # 有 ROI，需要预测 ROI 并放回全图
+                # 有 ROI
                 prob_roi_full = torch.zeros((H, W), device=self.device)
                 roi_masks = []
 
@@ -116,11 +125,12 @@ class FusionInfer:
                     if roi.numel() == 0:
                         continue
 
-                    # DualUNet ROI 输出
-                    _, _, _, prob_roi = self.unet_infer.predict(img.unsqueeze(0),roi, return_prob=True)
+                    # ROI UNet
+                    _, _, _, prob_roi = self.unet_infer.predict(
+                        img.unsqueeze(0), roi, return_prob=True
+                    )
                     prob_roi = prob_roi.squeeze(0).squeeze(0)
 
-                    # 放回全图
                     prob_roi_full[y1:y2, x1:x2] = torch.max(
                         prob_roi_full[y1:y2, x1:x2],
                         prob_roi
@@ -132,11 +142,15 @@ class FusionInfer:
                         "mask_prob": prob_roi
                     })
 
-                # 全图概率
+                # ===== 全图 UNet =====
                 mask_global, _, prob_global, _ = self.unet_infer.predict(
                     img.unsqueeze(0), return_prob=True
                 )
+
+                mask_global = mask_global.squeeze(0).squeeze(0)
                 prob_global = prob_global.squeeze(0).squeeze(0)
+
+                global_masks[b] = mask_global  # ✅ 保存 global mask
 
                 # 概率融合
                 final_prob = torch.max(
@@ -153,4 +167,4 @@ class FusionInfer:
             full_masks[b] = final_mask
             all_roi_masks.append(roi_masks)
 
-        return full_masks, all_yolo_preds, all_roi_masks
+        return full_masks, global_masks, all_yolo_preds, all_roi_masks
